@@ -1,6 +1,10 @@
 # Stardust Voyager
 
-An original offline space exploration game, built for the make.fun bounty **"Make the best space exploration game"** ($175, deadline 2026-12-07 20:00 Beijing time).
+[![make.fun · best-space-exploration-game-20261204-1200](https://make.fun/badge/best-space-exploration-game-20261204-1200.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![rank](https://make.fun/badge/best-space-exploration-game-20261204-1200/Li0z-e/stardust-voyager/rank.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+[![reward](https://make.fun/badge/best-space-exploration-game-20261204-1200/Li0z-e/stardust-voyager/reward.svg)](https://make.fun/bounty/best-space-exploration-game-20261204-1200?utm_source=github&utm_medium=readme&utm_campaign=best-space-exploration-game-20261204-1200)
+
+An original offline space exploration game, built for the make.fun bounty **"Make the best space exploration game"** ($175, deadline 2026-12-07 20:00 Beijing time). See the bounty: https://make.fun/bounty/best-space-exploration-game-20261204-1200
 All code was written for this project. No external resources, no network requests, no copied content from commercial games.
 
 ## v2: why it was rebuilt
