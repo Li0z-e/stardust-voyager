@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Stardust Voyager</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #04060e; touch-action: none; overscroll-behavior: none; }
+  body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #dfe8ff; -webkit-user-select: none; user-select: none; }
+  #wrap { position: relative; width: 100vw; height: 100vh; height: 100dvh; }
+  canvas#game { display: block; background: #04060e; cursor: crosshair; touch-action: none; }
+  /* ---- compact top bar ---- */
+  #topbar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: linear-gradient(180deg, rgba(5,9,22,.92), rgba(5,9,22,.55) 80%, transparent); pointer-events: none; z-index: 3; }
+  #topbar .title { font-size: 15px; font-weight: 700; color: #ffd97a; letter-spacing: 2px; white-space: nowrap; text-shadow: 0 0 14px rgba(255,217,122,.45); }
+  #topbar .bars { display: flex; gap: 10px; flex: 1; min-width: 0; }
+  .barwrap { flex: 1; min-width: 70px; }
+  .barwrap label { font-size: 11px; color: #aebfff; display: flex; align-items: center; gap: 6px; }
+  .barwrap label svg { width: 16px; height: 16px; flex: none; display: block; }
+  .barwrap label .bic-hull { color: #ff9a7a; }
+  .barwrap label .bic-fuel { color: #4fc3ff; }
+  .barwrap label .bic-dust { color: #ffd97a; }
+  .barwrap label .figure { margin-left: auto; font-size: 11px; font-weight: 700; color: #ffd97a; letter-spacing: .5px; }
+  /* ---- Discovered log (v2.5): a small, static checklist — the bounty brief asks screenshots
+     to show "a log of what was found". No numbers, no scrolling, no history lines: just the
+     8 planet names with a dim circle until surveyed, then a gold check. ---- */
+  #discovered { position: absolute; left: 10px; top: 56px; width: 172px; background: rgba(8,14,32,.82); border: 1px solid rgba(120,170,255,.3); border-radius: 12px; padding: 10px 12px 8px; font-size: 12px; line-height: 1.95; color: #cdd9f7; z-index: 2; pointer-events: none; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+  #discovered h2 { font-size: 10.5px; letter-spacing: 3px; color: #8fd8ff; margin-bottom: 2px; font-weight: 700; }
+  #discovered ul { list-style: none; }
+  #discovered li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #8fa8d8; }
+  #discovered li .mark { display: inline-block; width: 16px; color: #5a6ea8; }
+  #discovered li.done { color: #e6edff; }
+  #discovered li.done .mark { color: #7affd4; }
+  .bar { height: 8px; background: rgba(26,36,64,.9); border-radius: 999px; overflow: hidden; margin-top: 2px; box-shadow: inset 0 1px 2px rgba(0,0,0,.5); }
+  .bar i { display: block; height: 100%; border-radius: 999px; transition: width .25s ease; }
+  #hullFill { background: linear-gradient(90deg,#ff7a6b,#ffb36b); width: 100%; }
+  #fuelFill { background: linear-gradient(90deg,#4fc3ff,#7affd4); width: 100%; }
+  #dustFill { background: linear-gradient(90deg,#ffd97a,#ffecb0); width: 0%; }
+  #topbar button { pointer-events: auto; background: rgba(20,32,66,.9); color: #dfe8ff; border: 1px solid rgba(120,170,255,.4); border-radius: 999px; padding: 7px 12px; font-size: 13px; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+  #topbar button:hover { background: rgba(38,56,110,.95); }
+  #nextBtn { color: #ffd97a; border-color: rgba(255,217,122,.55); }
+  /* ---- objective line under top bar ---- */
+  #objective { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); background: rgba(8,14,32,.82); border: 1px solid rgba(255,217,122,.35); border-radius: 999px; padding: 7px 16px; font-size: 12.5px; color: #cdd9f7; white-space: nowrap; max-width: 96vw; overflow: hidden; text-overflow: ellipsis; z-index: 3; pointer-events: none; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+  #objective b { color: #ffd97a; }
+  /* ---- help panel (toggle, hidden by default on narrow screens) ---- */
+  #help { position: absolute; right: 10px; top: 56px; width: 260px; background: rgba(8,14,32,.94); border: 1px solid rgba(120,170,255,.35); border-radius: 14px; padding: 14px 14px 12px; font-size: 12.5px; line-height: 1.9; color: #cdd9f7; z-index: 3; display: none; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  #help.open { display: block; }
+  #help h2 { font-size: 12px; letter-spacing: 3px; color: #8fd8ff; margin-bottom: 6px; }
+  #help kbd { background: #22305a; border: 1px solid #4a639f; border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; color: #fff; font-family: inherit; }
+  /* ---- minimap: hidden by default, shown only with the Help panel ---- */
+  #minimap { position: absolute; right: 10px; top: 100px; border: 1px solid rgba(255,217,122,.35); border-radius: 12px; background: rgba(8,14,32,.85); z-index: 2; box-shadow: 0 4px 18px rgba(0,0,0,.4); display: none; }
+  #minimap.show { display: block; }
+  /* ---- note: ONE short line only, fades out after ~3 s (no log, no history) ---- */
+  #note { position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); background: rgba(8,14,32,.85); border: 1px solid rgba(120,170,255,.3); border-radius: 999px; padding: 7px 16px; font-size: 13px; color: #dfe8ff; white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis; z-index: 2; pointer-events: none; opacity: 0; transition: opacity .4s ease; }
+  /* ---- toast / scan prompt ---- */
+  #toast { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); background: rgba(255,217,122,.95); color: #231a05; font-weight: 700; font-size: 14px; padding: 8px 18px; border-radius: 999px; display: none; box-shadow: 0 4px 24px rgba(0,0,0,.5); z-index: 4; white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis; }
+  #scanbar { position: absolute; left: 50%; top: 140px; transform: translateX(-50%); width: 180px; height: 8px; background: rgba(255,255,255,.18); border-radius: 4px; display: none; z-index: 4; overflow: hidden; }
+  #scanbar i { display: block; height: 100%; background: #7affd4; width: 0%; }
+  /* ---- touch / mouse hold buttons ---- */
+  #touch { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: flex-end; padding: 12px; z-index: 3; pointer-events: none; }
+  #touch .cluster { display: flex; gap: 10px; pointer-events: auto; }
+  #touch button { touch-action: none; -webkit-user-select: none; user-select: none; border: 1px solid rgba(255,217,122,.55); background: rgba(20,32,66,.78); color: #ffd97a; border-radius: 50%; width: 64px; height: 64px; font-size: 22px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.12); backdrop-filter: blur(2px); }
+  #touch button:active, #touch button.held { background: rgba(255,217,122,.9); color: #231a05; box-shadow: 0 0 22px rgba(255,217,122,.5); }
+  #touch #btnThrust { width: 76px; height: 76px; font-size: 15px; border-radius: 50%; }
+  #touch #btnScan { width: 64px; height: 64px; font-size: 15px; }
+  #touch button small { display: block; font-size: 10px; font-weight: 400; }
+  /* ---- single static overlay (never replaced) ---- */
+  #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 40%, rgba(24,38,80,.82), rgba(3,5,12,.88)); text-align: center; z-index: 10; padding: 16px; }
+  #overlay .card { max-width: 620px; width: 100%; padding: 32px 30px 26px; background: linear-gradient(180deg, rgba(16,26,58,.97), rgba(10,18,40,.97)); border: 1px solid rgba(255,217,122,.5); border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.03) inset, 0 0 60px rgba(255,217,122,.08); }
+  #overlay h1 { font-size: 36px; letter-spacing: 8px; color: #ffd97a; text-shadow: 0 0 24px rgba(255,217,122,.5); }
+  #overlay h2 { font-size: 12px; letter-spacing: 5px; color: #8fd8ff; margin: 8px 0 16px; font-weight: 400; }
+  #overlay p { font-size: 14.5px; line-height: 2; color: #e6edff; text-align: left; }
+  #overlay p b { color: #ffd97a; }
+  #ovBtn { display: inline-block; margin-top: 22px; background: linear-gradient(180deg, #ffe29a, #ffd97a); color: #231a05; font-weight: 700; border: none; border-radius: 999px; padding: 14px 42px; font-size: 18px; cursor: pointer; min-height: 56px; box-shadow: 0 8px 26px rgba(255,217,122,.35); letter-spacing: 2px; }
+  #ovBtn:hover { filter: brightness(1.06); }
+  #overlay .small { font-size: 12px; color: #8fa8d8; margin-top: 14px; line-height: 1.8; }
+  @media (max-width: 640px) {
+    #topbar .title { display: none; }
+    #topbar { gap: 6px; padding: 6px 8px; }
+
+    #objective { top: 46px; font-size: 11.5px; }
+    #discovered { top: 46px; width: 138px; font-size: 11px; line-height: 1.8; padding: 8px 10px 6px; }
+    #minimap { width: 110px; height: 78px; top: 84px; }
+    #help { width: min(240px, 86vw); top: 46px; }
+    #note { bottom: 92px; font-size: 12px; }
+    #touch button { width: 58px; height: 58px; font-size: 20px; }
+    #touch #btnThrust { width: 70px; height: 70px; }
+    #overlay h1 { font-size: 26px; }
+    #overlay p { font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+
+  <div id="topbar">
+    <div class="title">STARDUST VOYAGER</div>
+    <div class="bars">
+      <div class="barwrap"><label><span class="bic-hull" title="Hull" aria-label="Hull"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 20 5v6c0 5.5-3.5 9.5-8 11-4.5-1.5-8-5.5-8-11V5z"/><path d="m8.5 11.5 2.5 2.5 4.5-5"/></svg></span></label><div class="bar"><i id="hullFill"></i></div></div>
+      <div class="barwrap"><label><span class="bic-fuel" title="Fuel" aria-label="Fuel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 22h12"/><path d="M4 9h10"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.83a2 2 0 0 0-.59-1.42L18 5"/></svg></span></label><div class="bar"><i id="fuelFill"></i></div></div>
+      <div class="barwrap"><label><span class="bic-dust" title="Stardust" aria-label="Stardust"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l7.09-1.01z"/></svg></span><span id="dustFigure" class="figure">✦ 0 / 200</span></label><div class="bar"><i id="dustFill"></i></div></div>
+    </div>
+    <button id="nextBtn" type="button">Next ▶</button>
+    <button id="helpBtn" type="button">?</button>
+    <button id="pauseBtn" type="button">⏸</button>
+  </div>
+  <div id="objective">Survey planets, collect stardust, return home.</div>
+
+  <div id="discovered" aria-label="Discovered planets">
+    <h2>DISCOVERED</h2>
+    <ul id="discoveredList"></ul>
+  </div>
+
+  <div id="help">
+    <h2>HOW TO PLAY</h2>
+    <div>Point with the mouse, hold click / Space to thrust</div>
+    <div>Click a planet: auto-fly there, auto-scan on arrival</div>
+    <div>Once you have all the stardust, return to Morningstar Port</div>
+  </div>
+
+  <canvas id="minimap" width="160" height="112"></canvas>
+  <div id="note"></div>
+  <div id="toast"></div>
+  <div id="scanbar"><i id="scanFill"></i></div>
+
+  <div id="touch">
+    <div class="cluster">
+      <button id="btnLeft" type="button" aria-label="Turn left">◀</button>
+      <button id="btnRight" type="button" aria-label="Turn right">▶</button>
+    </div>
+    <div class="cluster">
+      <button id="btnScan" type="button">SCAN</button>
+      <button id="btnThrust" type="button">▲<small>THRUST · HOLD</small></button>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <div class="card">
+      <h1 id="ovTitle">Stardust Voyager</h1>
+      <h2 id="ovSub">EXPLORE · SURVEY · RETURN HOME</h2>
+      <p id="ovBody">You are captain of the survey ship <b>Firefly</b>, out of Morningstar Port. Visit 8 planets — fly close and they scan automatically. Collect stardust and fuel on the way, and dodge the asteroids. Once you have it all, return to Morningstar Port to complete the voyage.</p>
+      <button id="ovBtn" type="button">Start Voyage</button>
+      <div class="small">Point with the mouse + hold to thrust · Click a planet to auto-fly · On mobile, hold the thrust button<br>Fully offline · No internet needed · Works in desktop Chrome or a mobile browser</div>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+/* Stardust Voyager v2.5 — clean Discovery Log + stardust resource figure (bounty brief asks
+   screenshots to show "a resource figure, and a log of what was found"), plus main.ts at the repo root.
+   v2.4 bigger world: 4000 x 2800, 8 planets, stardust goal 200. v2.3 English UI + icon labels,
+   v2.2 simplified HUD, v2.1 visuals, gameplay unchanged. Original offline space exploration game,
+   all code written for this project, no external resources.
+   Design references (gameplay feel only — no copied code/art):
+   - Gargantua: mouse-steer + hold-to-thrust, Shift boost, S brake, hold-to-thrust on touch, a clear "collect then return" goal.
+   - Starward: mouse steering, E/tap to interact, a clear three-step start, touch split between hands.
+   - Doug McInnes HTML5 Asteroids (MIT): Newtonian inertia, short thrust bursts, speed cap, collision feedback.
+   - cyberhx_spacectf: single file, touch-first, WebAudio synth sounds, audio starts only from the Start button. */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const mini = document.getElementById('minimap');
+const mctx = mini.getContext('2d');
+const WORLD = { w: 4000, h: 2800 }; // v2.4: doubled in each direction (was 2000 x 1400) for a longer, more replayable voyage
+const $ = id => document.getElementById(id);
+
+// ---------- viewport / responsive canvas ----------
+let viewW = 800, viewH = 600, dpr = 1;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  viewW = window.innerWidth; viewH = window.innerHeight;
+  canvas.width = Math.round(viewW * dpr); canvas.height = Math.round(viewH * dpr);
+  canvas.style.width = viewW + 'px'; canvas.style.height = viewH + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+resize();
+
+// ---------- seeded random (stable map) ----------
+let seed = 20261207;
+function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+function rr(a, b) { return a + rnd() * (b - a); }
+
+// ---------- audio: WebAudio bleeps, started only from a user gesture ----------
+let audioCtx = null, muted = false;
+function ensureAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) { /* audio is optional */ }
+}
+function beep(freq, dur, type, vol) {
+  if (muted || !audioCtx) return;
+  try {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.07, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch (e) { /* ignore */ }
+}
+const sfx = {
+  collect() { beep(880, 0.12, 'sine', 0.06); setTimeout(() => beep(1320, 0.14, 'sine', 0.05), 70); },
+  fuel() { beep(520, 0.15, 'triangle', 0.06); },
+  dock() { beep(440, 0.12, 'sine', 0.07); setTimeout(() => beep(660, 0.12, 'sine', 0.07), 110); setTimeout(() => beep(880, 0.2, 'sine', 0.07), 220); },
+  hit() { beep(140, 0.25, 'sawtooth', 0.09); },
+  win() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.25, 'sine', 0.08), i * 140)); },
+  lose() { [400, 300, 200].forEach((f, i) => setTimeout(() => beep(f, 0.3, 'sawtooth', 0.06), i * 160)); }
+};
+
+// ---------- world ----------
+const HOME = { name: 'Morningstar Port', x: 220, y: 1120, r: 48, color: '#ffd97a', desc: 'Home port — where you set out and return' };
+// First planet is close (~430 units) so the first minute already has a goal in sight.
+const PLANETS = [
+  { name: 'Ember', kind: 'Lava Planet', x: 560, y: 800,  r: 52, color: '#ff6b4a', res: 'Molten iron', visited: false },
+  { name: 'Frostwhisper', kind: 'Ice Planet', x: 1020, y: 300, r: 48, color: '#7ad4ff', res: 'Crystal ice', visited: false },
+  { name: 'Oasis', kind: 'Jungle Planet', x: 1640, y: 460, r: 58, color: '#6bff9e', res: 'Bio samples', visited: false },
+  { name: 'Ancient Ring', kind: 'Ruin Station', x: 1560, y: 1060, r: 44, color: '#c99aff', res: 'Ancient relics', visited: false },
+  { name: 'Cloudsea', kind: 'Gas Giant', x: 900, y: 1180, r: 66, color: '#ffb36b', res: 'Helium', visited: false, ring: true },
+  // v2.4: three outer planets in the expanded world, farther out so the later voyage is worth the trip.
+  { name: 'Dune', kind: 'Desert Planet', x: 2600, y: 600,  r: 54, color: '#e0a458', res: 'Sand glass', visited: false },
+  { name: 'Prism', kind: 'Crystal Planet', x: 3300, y: 1500, r: 48, color: '#5ff2d6', res: 'Prism shards', visited: false },
+  { name: 'Tide', kind: 'Water World', x: 2400, y: 2300, r: 60, color: '#3a7dff', res: 'Deep water', visited: false }
+];
+const stars = [];
+for (let l = 0; l < 3; l++) for (let i = 0; i < 150; i++)
+  stars.push({ x: rr(0, WORLD.w), y: rr(0, WORLD.h), r: rr(0.6, 1.4 + l * 0.7), tw: rr(0, 6.28), layer: l });
+// Soft nebula clouds (low-alpha radial gradients) + drifting dust motes + a distant sun.
+const nebulas = [
+  { x: 420, y: 320, r: 420, c1: 'rgba(84,110,220,0.16)', c2: 'rgba(84,110,220,0)' },
+  { x: 1560, y: 260, r: 380, c1: 'rgba(190,120,220,0.13)', c2: 'rgba(190,120,220,0)' },
+  { x: 1150, y: 1150, r: 460, c1: 'rgba(255,190,110,0.11)', c2: 'rgba(255,190,110,0)' },
+  { x: 1850, y: 950, r: 340, c1: 'rgba(70,190,180,0.11)', c2: 'rgba(70,190,180,0)' },
+  // v2.4: two more clouds so the outer half of the bigger map is not empty black.
+  { x: 3100, y: 700, r: 460, c1: 'rgba(255,190,110,0.11)', c2: 'rgba(255,190,110,0)' },
+  { x: 2700, y: 2400, r: 420, c1: 'rgba(70,190,180,0.11)', c2: 'rgba(70,190,180,0)' }
+];
+const SUN = { x: 1780, y: 120 };
+const motes = [];
+for (let i = 0; i < 110; i++) motes.push({ x: rr(0, WORLD.w), y: rr(0, WORLD.h), r: rr(0.8, 2.2), vx: rr(-4, 4), vy: rr(-3, 3), tw: rr(0, 6.28) });
+const dustNodes = [];
+// Guaranteed cluster near the spawn so the player collects something in the first 30 seconds.
+for (let i = 0; i < 8; i++) dustNodes.push({ x: HOME.x + rr(-40, 320), y: HOME.y - rr(60, 340), r: 9, taken: false, ph: rr(0, 6.28) });
+for (let i = 0; i < 20; i++) dustNodes.push({ x: rr(120, WORLD.w - 120), y: rr(120, WORLD.h - 120), r: 9, taken: false, ph: rr(0, 6.28) });
+const fuelPods = [];
+fuelPods.push({ x: HOME.x + 260, y: HOME.y - 180, r: 11, taken: false, ph: 0 });
+fuelPods.push({ x: HOME.x + 140, y: HOME.y - 320, r: 11, taken: false, ph: 2 });
+for (let i = 0; i < 7; i++) fuelPods.push({ x: rr(120, WORLD.w - 120), y: rr(120, WORLD.h - 120), r: 11, taken: false, ph: rr(0, 6.28) });
+const asteroids = [];
+function spawnAsteroid(farFrom) {
+  for (let tries = 0; tries < 20; tries++) {
+    const a = { x: rr(150, WORLD.w - 150), y: rr(150, WORLD.h - 150), r: rr(14, 28),
+      vx: rr(-14, 14), vy: rr(-12, 12), rot: rr(0, 6.28), vr: rr(-0.5, 0.5) };
+    if (Math.hypot(a.x - farFrom.x, a.y - farFrom.y) > 380) return a;
+  }
+  return { x: 1700, y: 200, r: 20, vx: 10, vy: 8, rot: 0, vr: 0.3 };
+}
+for (let i = 0; i < 8; i++) asteroids.push(spawnAsteroid({ x: HOME.x, y: HOME.y }));
+// v2.4: spread the bigger map — dust clusters + a fuel pod near each new planet,
+// more dust scattered across the whole map, and 3 asteroid fields in the outer regions (never near home).
+for (const p of PLANETS.slice(5)) {
+  for (let i = 0; i < 5; i++) {
+    const a = rr(0, 6.28), d = rr(90, 170);
+    dustNodes.push({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 9, taken: false, ph: rr(0, 6.28) });
+  }
+  fuelPods.push({ x: p.x + rr(-160, 160), y: p.y + rr(-160, 160), r: 11, taken: false, ph: rr(0, 6.28) });
+}
+for (let i = 0; i < 20; i++) dustNodes.push({ x: rr(120, WORLD.w - 120), y: rr(120, WORLD.h - 120), r: 9, taken: false, ph: rr(0, 6.28) });
+for (let i = 0; i < 5; i++) fuelPods.push({ x: rr(120, WORLD.w - 120), y: rr(120, WORLD.h - 120), r: 11, taken: false, ph: rr(0, 6.28) });
+const ASTEROID_FIELDS = [[2900, 1200], [3400, 2200], [1800, 2100]];
+for (const [fx, fy] of ASTEROID_FIELDS) {
+  for (let i = 0; i < 4; i++) {
+    asteroids.push({ x: fx + rr(-180, 180), y: fy + rr(-180, 180), r: rr(14, 28),
+      vx: rr(-12, 12), vy: rr(-10, 10), rot: rr(0, 6.28), vr: rr(-0.5, 0.5) });
+  }
+}
+const particles = [];
+const scanPulses = []; // expanding scan rings: {x, y, r, maxR, life, max, color}
+
+// ---------- state ----------
+let state = 'menu'; // menu | playing | paused | won | lost
+let ship, keys, held, mouse, autoTarget, elapsed, invuln, toastTimer, noteTimer, scanTimer, shake, asteroidTimer, scanTarget;
+function reset() {
+  ship = { x: HOME.x, y: HOME.y - 90, angle: -Math.PI / 2, vx: 0, vy: 0, hull: 100, fuel: 100, dust: 0 };
+  keys = {}; held = { thrust: false, boost: false, brake: false, left: false, right: false };
+  mouse = { x: viewW / 2, y: viewH * 0.4, down: false, active: false, lastMove: 0 };
+  autoTarget = null; elapsed = 0; invuln = 0; scanTimer = 0; scanTarget = null; shake = 0; asteroidTimer = 0;
+  particles.length = 0;
+  PLANETS.forEach(p => p.visited = false);
+  dustNodes.forEach(d => d.taken = false);
+  fuelPods.forEach(f => f.taken = false);
+  buildDiscovered();
+  updateHUD();
+}
+function addLog(text) {
+  // One short line only: it replaces the previous note and fades out after ~3 s. No log, no history, no numbers.
+  const el = $('note');
+  el.textContent = text;
+  el.style.opacity = '1';
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => { el.style.opacity = '0'; }, 3000);
+}
+function toast(msg, ms) {
+  const el = $('toast'); el.textContent = msg; el.style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.display = 'none', ms || 2200);
+}
+function visitedCount() { return PLANETS.filter(p => p.visited).length; }
+function nearestUnvisited() {
+  let best = null, bd = 1e9;
+  for (const p of PLANETS) if (!p.visited) { const d = Math.hypot(p.x - ship.x, p.y - ship.y); if (d < bd) { bd = d; best = { p, d }; } }
+  return best;
+}
+const DUST_GOAL = 200; // v2.4 stardust goal (was 120)
+function buildDiscovered() {
+  // v2.5: build the static checklist once — one row per planet, circle until surveyed, check after.
+  const ul = $('discoveredList');
+  ul.textContent = '';
+  for (const p of PLANETS) {
+    const li = document.createElement('li');
+    li.id = 'disc-' + p.name.replace(/[^A-Za-z]/g, '');
+    const mark = document.createElement('span');
+    mark.className = 'mark';
+    mark.textContent = '○';
+    li.appendChild(mark);
+    li.appendChild(document.createTextNode(p.name));
+    ul.appendChild(li);
+  }
+}
+function updateDiscovered() {
+  for (const p of PLANETS) {
+    const li = $('disc-' + p.name.replace(/[^A-Za-z]/g, ''));
+    if (!li || !li.firstChild) continue;
+    li.classList.toggle('done', p.visited);
+    li.firstChild.textContent = p.visited ? '✓' : '○';
+  }
+}
+function updateHUD() {
+  // Bars + icons, and exactly ONE number in the whole HUD: the stardust resource figure
+  // "✦ current / 200" required by the bounty brief. No damage popups, no timer, no other counts.
+  $('hullFill').style.width = Math.max(0, ship.hull) + '%';
+  $('fuelFill').style.width = Math.max(0, ship.fuel) + '%';
+  $('dustFill').style.width = Math.min(100, ship.dust / DUST_GOAL * 100) + '%';
+  $('dustFigure').textContent = '✦ ' + Math.floor(ship.dust) + ' / ' + DUST_GOAL;
+  updateDiscovered();
+  const nu = nearestUnvisited();
+  $('objective').innerHTML = state === 'won'
+    ? 'Voyage complete! Welcome home.'
+    : nu
+    ? 'Next stop: <b>' + nu.p.name + '</b>'
+    : 'All planets surveyed! Return to Morningstar Port.';
+}
+
+// ---------- overlay: ONE static overlay, only its text changes (never innerHTML) ----------
+function setOverlay(title, sub, body, btnLabel) {
+  $('ovTitle').textContent = title;
+  $('ovSub').textContent = sub;
+  $('ovBody').innerHTML = body;
+  $('ovBtn').textContent = btnLabel;
+  $('overlay').style.display = 'flex';
+}
+function hideOverlay() { $('overlay').style.display = 'none'; }
+function startGame() {
+  ensureAudio();
+  reset(); state = 'playing'; hideOverlay();
+  beep(660, 0.15, 'sine', 0.07);
+  toast('Point to steer, hold to thrust; click a planet to auto-fly');
+}
+$('ovBtn').addEventListener('click', () => {
+  if (state === 'paused') { state = 'playing'; hideOverlay(); }
+  else startGame();
+});
+$('pauseBtn').addEventListener('click', () => {
+  if (state === 'playing') { state = 'paused'; setOverlay('Paused', 'PAUSED', 'Press <b>Continue</b> to return to the voyage, or press <b>R</b> to restart.', 'Continue'); }
+  else if (state === 'paused') { state = 'playing'; hideOverlay(); }
+});
+$('helpBtn').addEventListener('click', () => { $('help').classList.toggle('open'); $('minimap').classList.toggle('show'); });
+$('nextBtn').addEventListener('click', () => {
+  if (state !== 'playing') return;
+  const nu = nearestUnvisited();
+  if (nu) { autoTarget = { x: nu.p.x, y: nu.p.y, label: nu.p.name, planet: nu.p }; toast('Navigation set: ' + nu.p.name); }
+  else toast('All planets surveyed — return to Morningstar Port');
+});
+
+// ---------- input: keyboard + mouse + touch, one shared held state ----------
+function angleDiff(a, b) { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
+window.addEventListener('keydown', e => {
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === ' ' || e.key.toLowerCase() === 'e') tryScan(true);
+  if (e.key.toLowerCase() === 'p') {
+    if (state === 'playing') { state = 'paused'; setOverlay('Paused', 'PAUSED', 'Press <b>Continue</b> to return to the voyage, or press <b>R</b> to restart.', 'Continue'); }
+    else if (state === 'paused') { state = 'playing'; hideOverlay(); }
+  }
+  if (e.key.toLowerCase() === 'm') { muted = !muted; toast(muted ? 'Sound off' : 'Sound on'); }
+  if (e.key.toLowerCase() === 'r' && state !== 'menu') startGame();
+  if (e.key === 'Enter' && state !== 'playing') startGame();
+});
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+window.addEventListener('blur', () => { keys = {}; held.thrust = held.left = held.right = held.brake = false; mouse.down = false; });
+
+function toWorld(sx, sy) { return { x: sx + cam.x, y: sy + cam.y }; }
+canvas.addEventListener('pointermove', e => {
+  const r = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top;
+  mouse.active = true; mouse.lastMove = performance.now();
+});
+canvas.addEventListener('pointerdown', e => {
+  ensureAudio();
+  if (state !== 'playing') return;
+  const r = canvas.getBoundingClientRect();
+  const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  mouse.x = sx; mouse.y = sy; mouse.down = true; mouse.active = true;
+  const w = toWorld(sx, sy);
+  const p = PLANETS.find(pl => Math.hypot(pl.x - w.x, pl.y - w.y) < pl.r + 30)
+    || (Math.hypot(HOME.x - w.x, HOME.y - w.y) < HOME.r + 30 ? HOME : null);
+  autoTarget = p ? { x: p.x, y: p.y, label: p.name, planet: p } : { x: w.x, y: w.y, label: null, planet: null };
+  if (p) toast('Navigation set: ' + p.name);
+  e.preventDefault();
+});
+window.addEventListener('pointerup', () => { mouse.down = false; });
+window.addEventListener('pointercancel', () => { mouse.down = false; });
+
+function bindHold(id, on, off) {
+  const el = $(id);
+  const start = e => { e.preventDefault(); ensureAudio(); el.classList.add('held'); el.setPointerCapture && e.pointerId != null && el.setPointerCapture(e.pointerId); on(); };
+  const end = e => { e.preventDefault(); el.classList.remove('held'); off(); };
+  el.addEventListener('pointerdown', start);
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('lostpointercapture', end);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+bindHold('btnThrust', () => { held.thrust = true; }, () => { held.thrust = false; });
+bindHold('btnLeft', () => { held.left = true; }, () => { held.left = false; });
+bindHold('btnRight', () => { held.right = true; }, () => { held.right = false; });
+$('btnScan').addEventListener('click', e => { e.preventDefault(); ensureAudio(); tryScan(true); });
+
+// ---------- scanning / docking ----------
+function nearestPlanet() {
+  let best = null, bd = 1e9;
+  for (const p of PLANETS) { const d = Math.hypot(p.x - ship.x, p.y - ship.y); if (d < bd) { bd = d; best = { p, d }; } }
+  return best;
+}
+const SCAN_RANGE = 110; // generous: planet radius + 110
+function scanPlanet(p) {
+  p.visited = true; ship.dust += 20; ship.fuel = Math.min(100, ship.fuel + 15);
+  scanPulses.push({ x: p.x, y: p.y, r: p.r, maxR: p.r + 150, life: 0.9, max: 0.9, color: '#7affd4' });
+  scanPulses.push({ x: p.x, y: p.y, r: p.r, maxR: p.r + 90, life: 0.6, max: 0.6, color: p.color });
+  toast('Surveyed ' + p.name);
+  burst(p.x, p.y, p.color, 18);
+  sfx.dock(); updateHUD(); checkWinReady();
+}
+function tryScan(manual) {
+  if (state !== 'playing') return;
+  const dh = Math.hypot(HOME.x - ship.x, HOME.y - ship.y);
+  if (dh < HOME.r + 70) {
+    if (visitedCount() === PLANETS.length && ship.dust >= DUST_GOAL) { winGame(); return; }
+    toast('Not yet — keep exploring');
+    return;
+  }
+  const nb = nearestPlanet();
+  if (nb && nb.d < nb.p.r + SCAN_RANGE) {
+    const p = nb.p;
+    if (!p.visited) scanPlanet(p);
+    else { ship.fuel = Math.min(100, ship.fuel + 10); toast(p.name + ' surveyed · Fuel topped up'); sfx.fuel(); updateHUD(); }
+    return;
+  }
+  if (manual && nb) toast('Get closer to ' + nb.p.name + ' to scan');
+}
+function checkWinReady() {
+  if (visitedCount() === PLANETS.length && ship.dust >= DUST_GOAL) {
+    addLog('All collected! Return to Morningstar Port');
+  }
+}
+function winGame() {
+  state = 'won'; sfx.win(); updateHUD();
+  setOverlay('Voyage Complete', 'MISSION COMPLETE', 'You visited every planet, collected all the stardust, and Firefly made it home safely.', 'Play Again');
+}
+function loseGame(reason) {
+  state = 'lost'; sfx.lose(); updateHUD();
+  setOverlay('Mission Failed', 'MISSION FAILED', reason + '. Tap the button to try again — collect more fuel, dodge the asteroids, and use \u201cNext\u201d to let the ship fly you there.', 'Try Again');
+}
+function burst(x, y, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283, s = 40 + Math.random() * 120;
+    particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.6 + Math.random() * 0.5, max: 1, color, r: 2 + Math.random() * 2 });
+  }
+}
+
+// ---------- camera ----------
+const cam = { x: 0, y: 0 };
+function updateCamera(dt) {
+  const tx = Math.max(0, Math.min(WORLD.w - viewW, ship.x - viewW / 2));
+  const ty = Math.max(0, Math.min(WORLD.h - viewH, ship.y - viewH / 2));
+  const k = 1 - Math.pow(0.001, dt); // smooth follow, framerate-independent
+  cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
+  if (shake > 0) shake = Math.max(0, shake - dt * 30);
+}
+
+// ---------- update (separated from drawing so it can be stepped in tests) ----------
+function step(dt) {
+  if (state !== 'playing') return;
+  elapsed += dt;
+  if (invuln > 0) invuln -= dt;
+  asteroidTimer += dt;
+  if (asteroidTimer > 50 && asteroids.length < 24) { asteroidTimer = 0; asteroids.push(spawnAsteroid(ship)); }
+
+  const wantThrust = held.thrust || keys['w'] || keys['arrowup'] || keys[' '] || mouse.down;
+  const wantBoost = held.boost || keys['shift'];
+  const wantBrake = held.brake || keys['s'] || keys['arrowdown'];
+  const wantLeft = held.left || keys['a'] || keys['arrowleft'];
+  const wantRight = held.right || keys['d'] || keys['arrowright'];
+
+  // Steering: keyboard > autopilot > mouse-steer (Gargantua-style)
+  if (wantLeft) { ship.angle -= 3.6 * dt; autoTarget = null; }
+  if (wantRight) { ship.angle += 3.6 * dt; autoTarget = null; }
+  if (autoTarget) {
+    const dx = autoTarget.x - ship.x, dy = autoTarget.y - ship.y, d = Math.hypot(dx, dy);
+    if (d < 30) {
+      autoTarget = null;
+    } else {
+      const want = Math.atan2(dy, dx), diff = angleDiff(ship.angle, want);
+      ship.angle += Math.max(-4.5 * dt, Math.min(4.5 * dt, diff));
+      if (Math.abs(diff) < 0.6 && ship.fuel > 0) {
+        ship.vx += Math.cos(ship.angle) * 190 * dt; ship.vy += Math.sin(ship.angle) * 190 * dt;
+        ship.fuel = Math.max(0, ship.fuel - 1.8 * dt);
+        emitTrail();
+      }
+    }
+  } else if (!wantLeft && !wantRight && mouse.active && performance.now() - mouse.lastMove < 4000) {
+    // Mouse steers toward the cursor; thrust only when held (mouse / W / Space).
+    const w = toWorld(mouse.x, mouse.y);
+    const diff = angleDiff(ship.angle, Math.atan2(w.y - ship.y, w.x - ship.x));
+    if (Math.hypot(w.x - ship.x, w.y - ship.y) > 40) ship.angle += Math.max(-4.5 * dt, Math.min(4.5 * dt, diff));
+  }
+  if (wantThrust && ship.fuel > 0) {
+    const acc = wantBoost ? 400 : 260;
+    ship.vx += Math.cos(ship.angle) * acc * dt; ship.vy += Math.sin(ship.angle) * acc * dt;
+    ship.fuel = Math.max(0, ship.fuel - (wantBoost ? 3.2 : 1.8) * dt);
+    emitTrail();
+  }
+  if (wantBrake) { ship.vx *= (1 - 2.4 * dt); ship.vy *= (1 - 2.4 * dt); }
+  // Light drag (Asteroids lesson: cap speed, keep drift feel without runaway velocity)
+  ship.vx *= (1 - 0.3 * dt); ship.vy *= (1 - 0.3 * dt);
+  const sp = Math.hypot(ship.vx, ship.vy), MAX = wantBoost ? 380 : 300;
+  if (sp > MAX) { ship.vx *= MAX / sp; ship.vy *= MAX / sp; }
+  ship.x += ship.vx * dt; ship.y += ship.vy * dt;
+  ship.x = Math.max(20, Math.min(WORLD.w - 20, ship.x));
+  ship.y = Math.max(20, Math.min(WORLD.h - 20, ship.y));
+
+  // Auto-scan: dwell 0.5s in range of an unvisited planet, then scan by itself.
+  const nb = nearestPlanet();
+  if (nb && !nb.p.visited && nb.d < nb.p.r + SCAN_RANGE) {
+    if (scanTarget !== nb.p) { scanTarget = nb.p; scanTimer = 0; }
+    scanTimer += dt;
+    $('scanbar').style.display = 'block';
+    $('scanFill').style.width = Math.min(100, scanTimer / 0.5 * 100) + '%';
+    if (scanTimer >= 0.5) { scanPlanet(nb.p); scanTarget = null; scanTimer = 0; $('scanbar').style.display = 'none'; }
+  } else { scanTarget = null; scanTimer = 0; $('scanbar').style.display = 'none'; }
+
+  // Asteroids
+  for (const a of asteroids) {
+    a.x += a.vx * dt; a.y += a.vy * dt; a.rot += a.vr * dt;
+    if (a.x < -40) a.x = WORLD.w + 40; if (a.x > WORLD.w + 40) a.x = -40;
+    if (a.y < -40) a.y = WORLD.h + 40; if (a.y > WORLD.h + 40) a.y = -40;
+    const d = Math.hypot(a.x - ship.x, a.y - ship.y);
+    if (d < a.r + 14 && invuln <= 0) {
+      ship.hull -= 9; invuln = 1.1; shake = 10;
+      ship.vx += (ship.x - a.x) / (d || 1) * 130; ship.vy += (ship.y - a.y) / (d || 1) * 130;
+      burst(ship.x, ship.y, '#ff7a6b', 10);
+      sfx.hit(); toast('Asteroid hit!', 1600);
+      if (ship.hull <= 0) { ship.hull = 0; updateHUD(); loseGame('The hull was destroyed by an asteroid'); return; }
+    }
+  }
+  // Pickups
+  for (const d of dustNodes) {
+    if (!d.taken && Math.hypot(d.x - ship.x, d.y - ship.y) < 28) {
+      d.taken = true; ship.dust += 4; sfx.collect(); burst(d.x, d.y, '#ffd97a', 8);
+      checkWinReady();
+    }
+  }
+  for (const f of fuelPods) {
+    if (!f.taken && Math.hypot(f.x - ship.x, f.y - ship.y) < 30) {
+      f.taken = true; ship.fuel = Math.min(100, ship.fuel + 25); sfx.fuel(); burst(f.x, f.y, '#4fc3ff', 8);
+    }
+  }
+  if (ship.fuel <= 0 && Math.hypot(ship.vx, ship.vy) < 5) {
+    const nearPod = fuelPods.some(f => !f.taken && Math.hypot(f.x - ship.x, f.y - ship.y) < 140);
+    const nearPlanet = PLANETS.some(p => Math.hypot(p.x - ship.x, p.y - ship.y) < p.r + 100);
+    if (!nearPod && !nearPlanet) { updateHUD(); loseGame('Out of fuel — Firefly is drifting in deep space'); return; }
+  }
+  // Particles + scan pulses
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  for (let i = scanPulses.length - 1; i >= 0; i--) {
+    const p = scanPulses[i]; p.life -= dt;
+    p.r += (p.maxR - p.r) * Math.min(1, dt * 3.2);
+    if (p.life <= 0) scanPulses.splice(i, 1);
+  }
+  // Dust motes drift slowly
+  for (const m of motes) {
+    m.x += m.vx * dt; m.y += m.vy * dt;
+    if (m.x < 0) m.x = WORLD.w; if (m.x > WORLD.w) m.x = 0;
+    if (m.y < 0) m.y = WORLD.h; if (m.y > WORLD.h) m.y = 0;
+  }
+  updateCamera(dt);
+  updateHUD();
+}
+function emitTrail() {
+  if (Math.random() < 0.5) return;
+  particles.push({ x: ship.x - Math.cos(ship.angle) * 14, y: ship.y - Math.sin(ship.angle) * 14,
+    vx: -Math.cos(ship.angle) * 40 + rr(-15, 15), vy: -Math.sin(ship.angle) * 40 + rr(-15, 15),
+    life: 0.4, max: 0.4, color: '#ffb36b', r: 2.5 });
+}
+
+// ---------- draw ----------
+function draw() {
+  const shx = shake > 0 ? rr(-shake, shake) * 0.4 : 0;
+  const shy = shake > 0 ? rr(-shake, shake) * 0.4 : 0;
+  ctx.fillStyle = '#04060e'; ctx.fillRect(0, 0, viewW, viewH);
+  const t = performance.now() / 1000;
+  // Parallax starfield (3 layers)
+  for (const s of stars) {
+    const par = 0.3 + s.layer * 0.35;
+    const sx = ((s.x - cam.x * par) % WORLD.w + WORLD.w) % WORLD.w - 100;
+    const sy = ((s.y - cam.y * par) % WORLD.h + WORLD.h) % WORLD.h - 100;
+    if (sx < -10 || sx > viewW + 10 || sy < -10 || sy > viewH + 10) continue;
+    ctx.globalAlpha = 0.35 + 0.45 * Math.abs(Math.sin(t * 1.2 + s.tw));
+    ctx.fillStyle = s.layer === 2 ? '#ffffff' : '#cfe0ff';
+    ctx.beginPath(); ctx.arc(sx, sy, s.r, 0, 6.283); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const ox = cam.x + shx, oy = cam.y + shy;
+  // Nebula clouds + distant warm sun glow (soft, low alpha — warm gold, never pure red)
+  for (const n of nebulas) {
+    const nx = n.x - ox * 0.85, ny = n.y - oy * 0.85;
+    if (nx < -n.r || nx > viewW + n.r || ny < -n.r || ny > viewH + n.r) continue;
+    const ng = ctx.createRadialGradient(nx, ny, 0, nx, ny, n.r);
+    ng.addColorStop(0, n.c1); ng.addColorStop(1, n.c2);
+    ctx.fillStyle = ng; ctx.beginPath(); ctx.arc(nx, ny, n.r, 0, 6.283); ctx.fill();
+  }
+  const sg = ctx.createRadialGradient(SUN.x - ox * 0.9, SUN.y - oy * 0.9, 0, SUN.x - ox * 0.9, SUN.y - oy * 0.9, 260);
+  sg.addColorStop(0, 'rgba(255,214,130,0.30)'); sg.addColorStop(0.35, 'rgba(255,190,110,0.12)'); sg.addColorStop(1, 'rgba(255,190,110,0)');
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(SUN.x - ox * 0.9, SUN.y - oy * 0.9, 260, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#ffe9b0'; ctx.beginPath(); ctx.arc(SUN.x - ox * 0.9, SUN.y - oy * 0.9, 16, 0, 6.283); ctx.fill();
+  // Faint drifting dust motes
+  for (const m of motes) {
+    const mx = m.x - ox, my = m.y - oy;
+    if (mx < -5 || mx > viewW + 5 || my < -5 || my > viewH + 5) continue;
+    ctx.globalAlpha = 0.12 + 0.14 * Math.abs(Math.sin(t * 0.8 + m.tw));
+    ctx.fillStyle = '#ffe9b0'; ctx.beginPath(); ctx.arc(mx, my, m.r, 0, 6.283); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  drawHome(ox, oy);
+  for (const p of PLANETS) drawPlanet(p, ox, oy, t);
+  for (const d of dustNodes) if (!d.taken) {
+    const pulse = 1 + 0.25 * Math.sin(t * 3 + d.ph);
+    const dx = d.x - ox, dy = d.y - oy;
+    ctx.save(); ctx.shadowColor = '#ffd97a'; ctx.shadowBlur = 10;
+    ctx.fillStyle = '#ffe9a8';
+    // 4-point sparkle
+    ctx.beginPath();
+    ctx.moveTo(dx, dy - d.r * pulse * 0.7); ctx.quadraticCurveTo(dx, dy, dx + d.r * pulse * 0.7, dy);
+    ctx.quadraticCurveTo(dx, dy, dx, dy + d.r * pulse * 0.7); ctx.quadraticCurveTo(dx, dy, dx - d.r * pulse * 0.7, dy);
+    ctx.quadraticCurveTo(dx, dy, dx, dy - d.r * pulse * 0.7); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(255,217,122,.45)'; ctx.beginPath(); ctx.arc(dx, dy, d.r * pulse, 0, 6.283); ctx.stroke();
+  }
+  for (const f of fuelPods) if (!f.taken) {
+    ctx.fillStyle = '#4fc3ff'; ctx.fillRect(f.x - ox - 6, f.y - oy - 6, 12, 12);
+    ctx.strokeStyle = '#bfeaff'; ctx.strokeRect(f.x - ox - 6, f.y - oy - 6, 12, 12);
+    // Small fuel droplet icon (no letter) drawn inside the pod.
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.moveTo(f.x - ox, f.y - oy - 3.5);
+    ctx.quadraticCurveTo(f.x - ox + 3, f.y - oy + 1, f.x - ox, f.y - oy + 3.5);
+    ctx.quadraticCurveTo(f.x - ox - 3, f.y - oy + 1, f.x - ox, f.y - oy - 3.5);
+    ctx.fill();
+  }
+  for (const a of asteroids) drawAsteroid(a, ox, oy);
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x - ox, p.y - oy, p.r, 0, 6.283); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Scan pulses: expanding rings with fading glow
+  for (const p of scanPulses) {
+    const a = Math.max(0, p.life / p.max);
+    ctx.globalAlpha = a * 0.9;
+    ctx.strokeStyle = p.color; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(p.x - ox, p.y - oy, p.r, 0, 6.283); ctx.stroke();
+    ctx.globalAlpha = a * 0.18;
+    ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x - ox, p.y - oy, p.r, 0, 6.283); ctx.fill();
+    ctx.lineWidth = 1;
+  }
+  ctx.globalAlpha = 1;
+  if (autoTarget) {
+    ctx.strokeStyle = 'rgba(255,217,122,.85)'; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.arc(autoTarget.x - ox, autoTarget.y - oy, 18, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255,217,122,.35)';
+    ctx.beginPath(); ctx.moveTo(ship.x - ox, ship.y - oy); ctx.lineTo(autoTarget.x - ox, autoTarget.y - oy); ctx.stroke();
+  }
+  drawShip(ox, oy);
+  drawGuideArrow(ox, oy);
+  if (state === 'playing') {
+    const nb = nearestPlanet();
+    if (nb && !nb.p.visited && nb.d < nb.p.r + SCAN_RANGE + 60) {
+      ctx.fillStyle = 'rgba(8,14,32,.85)'; ctx.fillRect(viewW / 2 - 160, viewH - 92, 320, 30);
+      ctx.strokeStyle = 'rgba(125,255,212,.6)'; ctx.strokeRect(viewW / 2 - 160, viewH - 92, 320, 30);
+      ctx.fillStyle = '#7affd4'; ctx.font = '14px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('Scanning ' + nb.p.name + '… hold steady', viewW / 2, viewH - 72);
+      ctx.textAlign = 'left';
+    }
+  }
+  // Vignette: soft dark corners to focus the centre, plus a warp-in fade in the first second.
+  const vg = ctx.createRadialGradient(viewW / 2, viewH / 2, Math.min(viewW, viewH) * 0.42, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.75);
+  vg.addColorStop(0, 'rgba(4,6,14,0)'); vg.addColorStop(1, 'rgba(4,6,14,0.42)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, viewW, viewH);
+  if (state === 'playing' && elapsed < 1) {
+    ctx.fillStyle = 'rgba(4,6,14,' + (0.55 * (1 - elapsed)).toFixed(3) + ')';
+    ctx.fillRect(0, 0, viewW, viewH);
+  }
+}
+function drawGuideArrow(ox, oy) {
+  if (state !== 'playing') return;
+  const nu = nearestUnvisited();
+  if (!nu) return;
+  // Arrow above the ship pointing at the nearest unvisited planet.
+  const ang = Math.atan2(nu.p.y - ship.y, nu.p.x - ship.x);
+  const ax = ship.x - ox + Math.cos(ang) * 52, ay = ship.y - oy + Math.sin(ang) * 52;
+  ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
+  ctx.fillStyle = '#ffd97a';
+  ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -8); ctx.lineTo(-4, 0); ctx.lineTo(-8, 8); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#ffd97a'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(nu.p.name, ax, ay - 14);
+  ctx.textAlign = 'left';
+}
+function drawHome(ox, oy) {
+  const x = HOME.x - ox, y = HOME.y - oy;
+  const hg = ctx.createRadialGradient(x, y, 4, x, y, HOME.r + 22);
+  hg.addColorStop(0, 'rgba(255,217,122,0.35)'); hg.addColorStop(1, 'rgba(255,217,122,0)');
+  ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(x, y, HOME.r + 22, 0, 6.283); ctx.fill();
+  ctx.save();
+  ctx.shadowColor = '#ffd97a'; ctx.shadowBlur = 22;
+  const bg = ctx.createRadialGradient(x - 12, y - 12, 4, x, y, HOME.r);
+  bg.addColorStop(0, '#fff3c4'); bg.addColorStop(0.55, '#ffd97a'); bg.addColorStop(1, '#c79a3a');
+  ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(x, y, HOME.r, 0, 6.283); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#8a6d1f'; ctx.beginPath(); ctx.arc(x, y, HOME.r * 0.55, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath(); ctx.arc(x - 8, y - 6, 3, 0, 6.283); ctx.arc(x + 10, y + 4, 3, 0, 6.283); ctx.arc(x + 2, y - 12, 2.5, 0, 6.283); ctx.fill();
+  ctx.strokeStyle = '#ffd97a'; ctx.lineWidth = 2;
+  ctx.setLineDash([10, 7]);
+  ctx.beginPath(); ctx.arc(x, y, HOME.r + 10, 0, 6.283); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
+  label(x, y - HOME.r - 14, 'Morningstar Port', '#ffd97a');
+}
+function drawPlanet(p, ox, oy, t) {
+  const x = p.x - ox, y = p.y - oy;
+  const spin = t * 0.06 + p.x * 0.01; // subtle rotation for bands / surface marks
+  // Atmosphere glow (halo, drawn first so the disc sits on top)
+  const halo = ctx.createRadialGradient(x, y, p.r * 0.85, x, y, p.r * 1.45);
+  halo.addColorStop(0, p.color + '44'); halo.addColorStop(1, p.color + '00');
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, p.r * 1.45, 0, 6.283); ctx.fill();
+  ctx.save();
+  ctx.shadowColor = p.color; ctx.shadowBlur = 18;
+  // Layered base: lit side (warm, toward the distant sun at top-right) to deep night side
+  const g = ctx.createRadialGradient(x + p.r * 0.45, y - p.r * 0.45, p.r * 0.1, x, y, p.r);
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, p.color); g.addColorStop(0.75, shade(p.color, 0.55)); g.addColorStop(1, '#0a0f22');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, p.r, 0, 6.283); ctx.fill();
+  ctx.restore();
+  // Clip all surface detail to the disc
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, p.r, 0, 6.283); ctx.clip();
+  if (p.kind === 'Lava Planet') {
+    // Glowing lava cracks + dark basalt patches
+    ctx.strokeStyle = 'rgba(255,200,80,0.85)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const yy = y - p.r * 0.4 + i * p.r * 0.4 + Math.sin(spin + i) * 4;
+      ctx.beginPath(); ctx.moveTo(x - p.r * 0.7, yy);
+      ctx.bezierCurveTo(x - p.r * 0.2, yy + 8, x + p.r * 0.2, yy - 8, x + p.r * 0.75, yy + 4); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(40,10,8,0.5)';
+    ctx.beginPath(); ctx.arc(x - p.r * 0.3, y + p.r * 0.35, p.r * 0.3, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + p.r * 0.4, y - p.r * 0.15, p.r * 0.18, 0, 6.283); ctx.fill();
+  } else if (p.kind === 'Ice Planet') {
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    for (let i = 0; i < 3; i++) { ctx.fillRect(x - p.r, y - p.r * 0.5 + i * p.r * 0.5, p.r * 2, p.r * 0.12); }
+    ctx.strokeStyle = 'rgba(190,235,255,0.8)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x - p.r * 0.6, y + p.r * 0.2); ctx.lineTo(x, y - p.r * 0.4); ctx.lineTo(x + p.r * 0.5, y + p.r * 0.1); ctx.stroke();
+  } else if (p.kind === 'Jungle Planet') {
+    ctx.fillStyle = 'rgba(20,90,50,0.55)';
+    ctx.beginPath(); ctx.ellipse(x, y + p.r * 0.25, p.r * 0.95, p.r * 0.4, 0, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x - p.r * 0.2, y - p.r * 0.35, p.r * 0.5, p.r * 0.28, 0.3, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,220,0.25)';
+    ctx.beginPath(); ctx.ellipse(x + p.r * 0.25, y - p.r * 0.1, p.r * 0.35, p.r * 0.14, -0.4, 0, 6.283); ctx.fill();
+  } else if (p.kind === 'Ruin Station') {
+    // Ancient ring structures / craters
+    ctx.strokeStyle = 'rgba(230,210,255,0.55)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, p.r * 0.55, spin, spin + 4.2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x - p.r * 0.25, y + p.r * 0.2, p.r * 0.22, 0, 6.283); ctx.stroke();
+    ctx.fillStyle = 'rgba(20,10,40,0.5)';
+    ctx.beginPath(); ctx.arc(x + p.r * 0.3, y - p.r * 0.3, p.r * 0.16, 0, 6.283); ctx.fill();
+  } else if (p.kind === 'Desert Planet') {
+    // Rolling dune waves + darker sand patches
+    ctx.strokeStyle = 'rgba(120,70,20,0.5)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const yy = y - p.r * 0.45 + i * p.r * 0.45;
+      ctx.beginPath(); ctx.moveTo(x - p.r * 0.85, yy);
+      ctx.quadraticCurveTo(x, yy - 10, x + p.r * 0.85, yy + 4); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(90,50,15,0.4)';
+    ctx.beginPath(); ctx.ellipse(x - p.r * 0.25, y + p.r * 0.3, p.r * 0.3, p.r * 0.16, 0.3, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(255,240,200,0.35)';
+    ctx.beginPath(); ctx.ellipse(x + p.r * 0.3, y - p.r * 0.25, p.r * 0.28, p.r * 0.12, -0.3, 0, 6.283); ctx.fill();
+  } else if (p.kind === 'Crystal Planet') {
+    // Faceted crystal shards + bright glints
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x - p.r * 0.5, y + p.r * 0.3); ctx.lineTo(x - p.r * 0.1, y - p.r * 0.5); ctx.lineTo(x + p.r * 0.4, y + p.r * 0.1); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + p.r * 0.1, y + p.r * 0.45); ctx.lineTo(x + p.r * 0.55, y - p.r * 0.2); ctx.lineTo(x + p.r * 0.2, y - p.r * 0.55); ctx.closePath(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath(); ctx.arc(x - p.r * 0.1, y - p.r * 0.5, 3, 0, 6.283); ctx.arc(x + p.r * 0.4, y + p.r * 0.1, 2.5, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(40,120,110,0.35)';
+    ctx.beginPath(); ctx.ellipse(x, y + p.r * 0.35, p.r * 0.5, p.r * 0.2, 0, 0, 6.283); ctx.fill();
+  } else if (p.kind === 'Water World') {
+    // Deep blue waves + white cloud wisps + a small green island
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      const yy = y - p.r * 0.4 + i * p.r * 0.4;
+      ctx.beginPath(); ctx.moveTo(x - p.r * 0.8, yy);
+      ctx.quadraticCurveTo(x - p.r * 0.3, yy - 7, x + p.r * 0.2, yy); ctx.quadraticCurveTo(x + p.r * 0.5, yy + 7, x + p.r * 0.8, yy); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath(); ctx.ellipse(x - p.r * 0.2, y - p.r * 0.35, p.r * 0.4, p.r * 0.12, -0.2, 0, 6.283); ctx.fill();
+    ctx.fillStyle = 'rgba(80,200,120,0.6)';
+    ctx.beginPath(); ctx.ellipse(x + p.r * 0.3, y + p.r * 0.25, p.r * 0.2, p.r * 0.12, 0.4, 0, 6.283); ctx.fill();
+  } else if (p.kind === 'Gas Giant') {
+    // Flowing gas bands, slowly drifting with spin
+    const bands = ['rgba(255,255,255,0.28)', 'rgba(120,60,20,0.35)', 'rgba(255,220,160,0.25)', 'rgba(90,40,15,0.3)'];
+    bands.forEach((c, i) => {
+      ctx.fillStyle = c;
+      const by = y - p.r * 0.62 + i * p.r * 0.42 + Math.sin(spin * 2 + i) * 3;
+      ctx.fillRect(x - p.r, by, p.r * 2, p.r * 0.2);
+    });
+    ctx.fillStyle = 'rgba(200,80,40,0.5)';
+    ctx.beginPath(); ctx.ellipse(x + p.r * 0.25, y + p.r * 0.3, p.r * 0.22, p.r * 0.13, 0, 0, 6.283); ctx.fill();
+  }
+  // Terminator: night side falls into shadow (dark on the side away from the sun)
+  const tg = ctx.createLinearGradient(x - p.r, y + p.r, x + p.r, y - p.r);
+  tg.addColorStop(0, 'rgba(3,5,12,0.55)'); tg.addColorStop(0.55, 'rgba(3,5,12,0.12)'); tg.addColorStop(1, 'rgba(3,5,12,0)');
+  ctx.fillStyle = tg; ctx.fillRect(x - p.r, y - p.r, p.r * 2, p.r * 2);
+  ctx.restore();
+  // Rings: gas giant (wide, warm) and ruin planet (thin, violet)
+  if (p.ring || p.kind === 'Ruin Station') {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(-0.35);
+    ctx.strokeStyle = p.ring ? 'rgba(255,200,130,0.75)' : 'rgba(201,154,255,0.6)';
+    ctx.lineWidth = p.ring ? 5 : 2;
+    ctx.beginPath(); ctx.ellipse(0, 0, p.r + 20, (p.r + 20) * 0.3, 0, 0, 6.283); ctx.stroke();
+    if (p.ring) { ctx.strokeStyle = 'rgba(255,220,170,0.4)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, 0, p.r + 30, (p.r + 30) * 0.3, 0, 0, 6.283); ctx.stroke(); }
+    ctx.restore(); ctx.lineWidth = 1;
+  }
+  ctx.strokeStyle = p.visited ? '#7affd4' : 'rgba(255,255,255,.4)';
+  ctx.lineWidth = p.visited ? 2 : 1;
+  ctx.beginPath(); ctx.arc(x, y, p.r + 4, 0, 6.283); ctx.stroke(); ctx.lineWidth = 1;
+  if (p.visited) { ctx.fillStyle = '#7affd4'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✓', x, y + 5); ctx.textAlign = 'left'; }
+  label(x, y - p.r - 14, p.name + ' · ' + p.kind + (p.visited ? ' ✓' : ''), p.visited ? '#7affd4' : '#dfe8ff');
+}
+function shade(hex, f) {
+  // Darken a #rrggbb colour by factor f (0..1); used for the night side of planets.
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(((n >> 16) & 255) * f), g = Math.round(((n >> 8) & 255) * f), b = Math.round((n & 255) * f);
+  return 'rgb(' + r + ',' + g + ',' + b + ')';
+}
+function label(x, y, text, color) {
+  ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = color || '#dfe8ff';
+  ctx.fillText(text, x, y); ctx.textAlign = 'left';
+}
+function drawAsteroid(a, ox, oy) {
+  const x = a.x - ox, y = a.y - oy;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a.rot);
+  ctx.fillStyle = '#8a7f72'; ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const ang = i / 8 * 6.283, rad = a.r * (0.78 + 0.22 * Math.sin(i * 2.7 + a.r));
+    const px = Math.cos(ang) * rad, py = Math.sin(ang) * rad;
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#5d554c'; ctx.beginPath(); ctx.arc(-a.r * 0.25, -a.r * 0.2, a.r * 0.22, 0, 6.283); ctx.fill();
+  ctx.restore();
+}
+function drawShip(ox, oy) {
+  const x = ship.x - ox, y = ship.y - oy;
+  const thrusting = (held.thrust || keys['w'] || keys['arrowup'] || keys[' '] || mouse.down) && state === 'playing';
+  const boosting = thrusting && keys['shift'];
+  // Banking: tilt slightly with lateral drift so steering feels alive (visual only).
+  const fwdX = Math.cos(ship.angle), fwdY = Math.sin(ship.angle);
+  const lateral = -fwdY * ship.vx + fwdX * ship.vy;
+  const bank = Math.max(-0.22, Math.min(0.22, lateral / 1400));
+  ctx.save(); ctx.translate(x, y); ctx.rotate(ship.angle + bank);
+  if (invuln > 0 && Math.floor(performance.now() / 120) % 2 === 0) ctx.globalAlpha = 0.35;
+  // Engine flame: layered, grows with thrust / boost, flickers
+  if (thrusting) {
+    const fl = (boosting ? 34 : 24) + Math.random() * 8;
+    ctx.fillStyle = 'rgba(255,140,60,0.9)';
+    ctx.beginPath(); ctx.moveTo(-12, 7); ctx.lineTo(-12 - fl, 0); ctx.lineTo(-12, -7); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,210,110,0.95)';
+    ctx.beginPath(); ctx.moveTo(-12, 4.5); ctx.lineTo(-12 - fl * 0.65, 0); ctx.lineTo(-12, -4.5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff7d6';
+    ctx.beginPath(); ctx.moveTo(-12, 2.5); ctx.lineTo(-12 - fl * 0.35, 0); ctx.lineTo(-12, -2.5); ctx.closePath(); ctx.fill();
+  }
+  // Wings with gold accents
+  ctx.fillStyle = '#5a6ea8';
+  ctx.beginPath(); ctx.moveTo(-6, -8); ctx.lineTo(-16, -17); ctx.lineTo(-10, -4); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-6, 8); ctx.lineTo(-16, 17); ctx.lineTo(-10, 4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffd97a';
+  ctx.fillRect(-14, -17, 3, 6); ctx.fillRect(-14, 11, 3, 6);
+  // Hull: shaded gradient from bright top edge to deep keel
+  const hg = ctx.createLinearGradient(0, -10, 0, 10);
+  hg.addColorStop(0, '#f4f8ff'); hg.addColorStop(0.5, '#c8d6f2'); hg.addColorStop(1, '#6a7ea8');
+  ctx.fillStyle = hg;
+  ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-12, -10); ctx.lineTo(-7, 0); ctx.lineTo(-12, 10); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-12, -10); ctx.stroke();
+  // Cockpit glow
+  ctx.save(); ctx.shadowColor = '#4fc3ff'; ctx.shadowBlur = 10;
+  ctx.fillStyle = '#bfeaff'; ctx.beginPath(); ctx.arc(7, 0, 4.5, 0, 6.283); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#1c4a6b'; ctx.beginPath(); ctx.arc(8, -1, 2, 0, 6.283); ctx.fill();
+  ctx.restore(); ctx.globalAlpha = 1;
+}
+function drawMini() {
+  const mw = mini.width, mh = mini.height;
+  mctx.fillStyle = '#0a1024'; mctx.fillRect(0, 0, mw, mh);
+  const sx = mw / WORLD.w, sy = mh / WORLD.h;
+  // Thin gold border + faint grid
+  mctx.strokeStyle = 'rgba(255,217,122,0.35)'; mctx.lineWidth = 1;
+  mctx.strokeRect(0.5, 0.5, mw - 1, mh - 1);
+  mctx.fillStyle = '#ffd97a'; mctx.beginPath(); mctx.arc(HOME.x * sx, HOME.y * sy, 4, 0, 6.283); mctx.fill();
+  mctx.strokeStyle = 'rgba(255,217,122,0.7)'; mctx.beginPath(); mctx.arc(HOME.x * sx, HOME.y * sy, 6, 0, 6.283); mctx.stroke();
+  for (const p of PLANETS) {
+    mctx.fillStyle = p.visited ? '#7affd4' : p.color;
+    mctx.beginPath(); mctx.arc(p.x * sx, p.y * sy, 4, 0, 6.283); mctx.fill();
+    if (!p.visited) { mctx.strokeStyle = 'rgba(255,255,255,0.5)'; mctx.beginPath(); mctx.arc(p.x * sx, p.y * sy, 6, 0, 6.283); mctx.stroke(); }
+  }
+  for (const d of dustNodes) if (!d.taken) { mctx.fillStyle = 'rgba(255,217,122,0.8)'; mctx.fillRect(d.x * sx - 1, d.y * sy - 1, 2, 2); }
+  mctx.save(); mctx.shadowColor = '#fff'; mctx.shadowBlur = 6;
+  mctx.fillStyle = '#fff';
+  mctx.beginPath(); mctx.arc(ship.x * sx, ship.y * sy, 3.5, 0, 6.283); mctx.fill();
+  mctx.restore();
+  mctx.strokeStyle = 'rgba(255,255,255,.6)';
+  mctx.strokeRect(cam.x * sx, cam.y * sy, viewW * sx, viewH * sy);
+}
+
+// ---------- main loop ----------
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  step(dt);
+  updateCamera(dt);
+  draw();
+  drawMini();
+}
+if (location.hash === '#play') { setTimeout(startGame, 400); }
+reset();
+requestAnimationFrame(frame);
+
+// Test hook (harmless in play): lets a simulation drive the game without a browser.
+window.__stardust = {
+  get state() { return state; },
+  get ship() { return ship; },
+  get planets() { return PLANETS; },
+  get discovered() { return PLANETS.map(p => ({ name: p.name, visited: p.visited })); },
+  get dustFigure() { return document.getElementById('dustFigure') ? document.getElementById('dustFigure').textContent : ''; },
+  start: startGame,
+  step: (dt) => { step(dt); updateCamera(dt); },
+  setAutoTarget: (x, y) => { autoTarget = { x, y, label: null, planet: null }; },
+  scan: () => tryScan(true),
+  get view() { return { w: viewW, h: viewH }; }
+};
+</script>
+</body>
+</html>
