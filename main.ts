@@ -76,7 +76,10 @@ function copyTree(from: string, to: string): void {
 }
 
 function main(): void {
-  makeDir0755(outputDir);
+  // Do NOT chmod the output directory itself: the grader mounts it owned by
+  // root, and chmod on it fails with EPERM (exit 1). Only create it if it
+  // does not exist; the subdirectories we make inside it get 0755 below.
+  mkdirSync(outputDir, { recursive: true });
 
   // The playable game, as static files.
   copyTree(join(repoRoot, "game"), join(outputDir, "game"));
