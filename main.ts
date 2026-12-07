@@ -1,18 +1,24 @@
-// Stardust Voyager — main.ts (v2.5)
-// Own code, written for the make.fun bounty "Make the best space exploration game".
-// The grader runs `node /bot/main.ts` on Node 22: no network, read-only /bot,
-// an empty writable output dir (MAKEFUN_OUTPUT_DIR, fallback ./out), 10 s wall,
-// must exit 0 and be deterministic.
+// Stardust Voyager — main.ts
 //
-// What it does, nothing more:
-//   1. Resolves its own directory (the repo root) via import.meta.url.
-//   2. Deterministically copies game/, screenshots/ (if present, even if empty),
-//      README.md and LICENSE into the output dir.
-//   3. Writes dossier.md + outline.json describing the game.
-//   4. chmods output files 0644 and directories 0755.
-// No network, no environment secrets, no eval, no dynamic import, no reads
-// outside the repo root. No timestamps, no randomness: running it twice
-// produces byte-identical output.
+// The entry point the make.fun grader runs: `node /bot/main.ts` on Node 22,
+// no network, the repository read-only at /bot, an empty writable output
+// directory in MAKEFUN_OUTPUT_DIR. It must exit 0 within 10 s and be
+// deterministic: two runs produce byte-identical output.
+//
+// What it hands in, in order:
+//   1. Copies game/ (the playable game: a single self-contained
+//      game/index.html, no external requests) and screenshots/ (4 real
+//      1280x720 renders of the game) from beside this file into the output.
+//   2. Copies README.md and LICENSE too, so the output is self-describing.
+//   3. Writes output/dossier.json with buildDossier from the vendored
+//      make.fun library (vendor/makefun-game.ts, the kit's copy, unchanged).
+//      The dossier is what the judge reads: the screenshots plus an outline
+//      of the game's source.
+//   4. Makes every output file 0644 and every directory 0755.
+//
+// No timestamps, no randomness, no network, no environment secrets, no eval
+// and no dynamic import. Nothing is read from outside this repository.
+
 import {
   chmodSync,
   copyFileSync,
@@ -22,163 +28,89 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  buildDossier,
+  DossierError,
+  type DossierCaps,
+} from "./vendor/makefun-game.ts";
 
-const repoDir: string = dirname(fileURLToPath(import.meta.url));
-const outDir: string = process.env.MAKEFUN_OUTPUT_DIR
-  ? resolve(process.env.MAKEFUN_OUTPUT_DIR)
-  : join(repoDir, "out");
+// The repository root is the directory holding this file.
+const repoRoot: string = dirname(fileURLToPath(import.meta.url));
+// The grader sets MAKEFUN_OUTPUT_DIR to /output; locally it stands in for
+// /output when you run `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`.
+const outputDir: string = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 
-const PLANETS: Array<{ name: string; kind: string; discovery: string }> = [
-  { name: "Ember", kind: "Lava Planet", discovery: "Molten iron" },
-  { name: "Frostwhisper", kind: "Ice Planet", discovery: "Crystal ice" },
-  { name: "Oasis", kind: "Jungle Planet", discovery: "Bio samples" },
-  { name: "Ancient Ring", kind: "Ruin Station", discovery: "Ancient relics" },
-  { name: "Cloudsea", kind: "Gas Giant", discovery: "Helium" },
-  { name: "Dune", kind: "Desert Planet", discovery: "Sand glass" },
-  { name: "Prism", kind: "Crystal Planet", discovery: "Prism shards" },
-  { name: "Tide", kind: "Water World", discovery: "Deep water" },
-];
-
-const DOSSIER: string = [
-  "# Stardust Voyager — dossier",
-  "",
-  "An original offline space exploration game for the make.fun bounty",
-  '"Make the best space exploration game". All code, art, sounds and names',
-  "were written for this project. No external resources, no network requests.",
-  "",
-  "## The game",
-  "",
-  "You are captain of the survey ship Firefly, out of Morningstar Port.",
-  "The world is 4000 x 2800. Visit 8 planets, fly close and each one scans",
-  "automatically. Collect stardust and fuel on the way, dodge the asteroids.",
-  "Once you have 200 stardust and all 8 planets surveyed, return to",
-  "Morningstar Port to complete the voyage.",
-  "",
-  "## Ship",
-  "",
-  "- Firefly — survey ship. Mouse steers toward the cursor, hold mouse / W /",
-  "  Space to thrust, Shift to boost, S to brake, E or SCAN to scan, click a",
-  "  planet (or Next) to auto-fly there and auto-scan on arrival.",
-  "",
-  "## Planets worth reaching",
-  "",
-  ...PLANETS.map(
-    (p) => `- ${p.name} (${p.kind}) — discovery: ${p.discovery}`,
-  ),
-  "",
-  "## Resource figure",
-  "",
-  "- Stardust — shown in the top bar as a star icon, a progress bar, and the",
-  "  figure \"stardust current / 200\" (for example, 86 / 200). A first scan",
-  "  of a planet gives 20 stardust, a floating sparkle gives 4. Fuel pods",
-  "  give 25 fuel. Hull is a shield bar, fuel is a fuel-pump bar.",
-  "",
-  "## Log of what was found",
-  "",
-  "- Discovered panel (top-left): the 8 planet names, a dim circle until",
-  "  surveyed, a check mark after. One short note line appears when a planet",
-  "  is surveyed (for example, \"Surveyed Ember\") and fades after 3 seconds.",
-  "",
-  "## Controls",
-  "",
-  "- Mouse: steer toward the cursor; hold click to thrust.",
-  "- W / Space: thrust. Shift: boost. S / Down: brake. A / D / arrows: steer.",
-  "- Click a planet or Next: auto-fly, auto-scan on arrival.",
-  "- E / SCAN button: scan a nearby planet manually. P: pause. M: sound.",
-  "- R: restart. Enter: start / play again. Touch: hold THRUST, steer buttons.",
-  "",
-  "## Offline",
-  "",
-  "- game/index.html is a single self-contained file (HTML + CSS + JS inline).",
-  "- No CDN, fonts, images or external scripts; it plays with the network off.",
-  "- Sounds are WebAudio synth bleeps, started only from the Start button.",
-  "",
-  "## Files in this output",
-  "",
-  "- game/index.html — the playable game (single file).",
-  "- screenshots/ — 3-4 real renders from desktop Chrome (see README.md).",
-  "- README.md — how to play, planets, controls, screenshots, verification.",
-  "- LICENSE — MIT.",
-  "- dossier.md — this file. outline.json — the same outline as JSON.",
-  "",
-].join("\n");
-
-const OUTLINE: Record<string, unknown> = {
-  title: "Stardust Voyager",
-  ship: "Firefly",
-  home: "Morningstar Port",
-  world: { width: 4000, height: 2800 },
-  planets: PLANETS,
-  resource: { name: "Stardust", goal: 200, scanReward: 20, sparkleReward: 4 },
-  log: "Discovered panel: 8 planet names, circle until surveyed, check after; one fading note line per survey",
-  controls: [
-    "Mouse steers, hold mouse / W / Space to thrust",
-    "Shift boost, S brake, E / SCAN to scan",
-    "Click a planet or Next to auto-fly and auto-scan",
-    "P pause, M sound, R restart, Enter start",
-  ],
-  offline: true,
-  networkRequests: 0,
-  files: ["game/index.html", "screenshots/", "README.md", "LICENSE"],
+// The scorer's caps for this bounty, as the kit's starter uses them: at most
+// 4 screenshots of at most 256 KiB each, at most 993 files totalling at most
+// 48 MiB under game/, every game path at most 1000 bytes, and the dossier
+// text capped at 160 KiB.
+const caps: DossierCaps = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
 };
 
-function mkdir0755(dir: string): void {
+function makeDir0755(dir: string): void {
   mkdirSync(dir, { recursive: true });
   chmodSync(dir, 0o755);
 }
 
-function copyFile0644(src: string, dest: string): void {
-  copyFileSync(src, dest);
-  chmodSync(dest, 0o644);
+function copyFile0644(from: string, to: string): void {
+  copyFileSync(from, to);
+  chmodSync(to, 0o644);
 }
 
-function copyTreeSorted(src: string, dest: string): void {
-  // Deterministic recursive copy: entries in sorted order, dirs 0755, files 0644.
-  mkdir0755(dest);
-  const entries: string[] = readdirSync(src).sort();
-  for (const entry of entries) {
-    const s: string = join(src, entry);
-    const d: string = join(dest, entry);
-    if (statSync(s).isDirectory()) {
-      copyTreeSorted(s, d);
-    } else {
-      copyFile0644(s, d);
-    }
+function copyTree(from: string, to: string): void {
+  // Deterministic copy: entries in sorted order, directories 0755, files 0644.
+  makeDir0755(to);
+  for (const name of readdirSync(from).sort()) {
+    const src: string = join(from, name);
+    const dst: string = join(to, name);
+    if (statSync(src).isDirectory()) copyTree(src, dst);
+    else copyFile0644(src, dst);
   }
 }
 
 function main(): void {
-  mkdir0755(outDir);
+  makeDir0755(outputDir);
 
-  // game/ — the playable game as static files.
-  const gameDir: string = join(repoDir, "game");
-  if (existsSync(gameDir)) copyTreeSorted(gameDir, join(outDir, "game"));
+  // The playable game, as static files.
+  copyTree(join(repoRoot, "game"), join(outputDir, "game"));
 
-  // screenshots/ — even if empty, the directory must exist in the output.
-  const shotsDir: string = join(repoDir, "screenshots");
-  if (existsSync(shotsDir)) {
-    copyTreeSorted(shotsDir, join(outDir, "screenshots"));
-  } else {
-    mkdir0755(join(outDir, "screenshots"));
-  }
+  // The screenshots, even if the folder were empty (the directory must exist).
+  const shots: string = join(repoRoot, "screenshots");
+  if (existsSync(shots)) copyTree(shots, join(outputDir, "screenshots"));
+  else makeDir0755(join(outputDir, "screenshots"));
 
-  // README.md and LICENSE, if present.
+  // The readme and licence, so the output explains itself.
   for (const name of ["README.md", "LICENSE"]) {
-    const src: string = join(repoDir, name);
-    if (existsSync(src)) copyFile0644(src, join(outDir, name));
+    const src: string = join(repoRoot, name);
+    if (existsSync(src)) copyFile0644(src, join(outputDir, name));
   }
 
-  // Dossier + outline (deterministic: no timestamps, no randomness).
-  const dossierPath: string = join(outDir, "dossier.md");
-  writeFileSync(dossierPath, DOSSIER, "utf8");
+  // The dossier the judge reads. buildDossier refuses (throws DossierError)
+  // when a cap is broken; print its reason and exit 1 so a bad entry is
+  // never handed in silently.
+  let dossier: string;
+  try {
+    dossier = buildDossier(outputDir, caps);
+  } catch (err) {
+    if (err instanceof DossierError) {
+      console.error(`main.ts: no dossier.json written: ${err.message}`);
+      process.exitCode = 1;
+      return;
+    }
+    throw err;
+  }
+  const dossierPath: string = join(outputDir, "dossier.json");
+  writeFileSync(dossierPath, dossier, "utf8");
   chmodSync(dossierPath, 0o644);
-  const outlinePath: string = join(outDir, "outline.json");
-  writeFileSync(outlinePath, JSON.stringify(OUTLINE, null, 2) + "\n", "utf8");
-  chmodSync(outlinePath, 0o644);
 
-  console.log("Stardust Voyager: wrote " + outDir);
+  console.log(`Stardust Voyager: wrote ${outputDir}`);
 }
 
 main();

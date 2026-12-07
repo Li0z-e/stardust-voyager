@@ -119,20 +119,45 @@ Interface: the top bar shows three thin bars with icons (shield = hull, fuel pum
 game-repo/
 ├── README.md                 # This file: how to play + submission notes
 ├── LICENSE                   # MIT
-├── main.ts                   # Submission scaffold (v2.5): copies game/, screenshots/, README.md, LICENSE + writes dossier.md / outline.json into the output dir; run with `node main.ts`
+├── main.ts                   # Entry point (v2.6): copies game/ + screenshots/ to the output dir and writes dossier.json with buildDossier from vendor/makefun-game.ts; run with `MAKEFUN_OUTPUT_DIR=out node main.ts`
+├── vendor/
+│   └── makefun-game.ts       # The kit's copy, unchanged (v2.6)
+├── .makefun/
+│   └── owner.json            # {"wallet": "<the entry's payout wallet>"} (v2.6)
 ├── game/
 │   └── index.html            # The game (single file, HTML+CSS+JS all inline, ~58 KB)
-└── screenshots/              # Screenshots for submission go here (see below)
+└── screenshots/              # 4 real renders, 1280x720, each ≤256 KiB (see below)
 ```
 
-## Screenshots (for submission, 3–4)
+## v2.6: submission fixes (gameplay unchanged)
 
-Open `game/index.html` in desktop Chrome and capture 3–4 shots:
+Li agreed to continue with the official make.fun kit. v2.6 fixes what the kit's
+rules require before an entry can be submitted:
 
-1. **01-start-screen.png** — start screen (title + three lines of goal).
-2. **02-gameplay.png** — open `game/index.html#play` (skips the start screen), fly for a while, capture the ship, a planet, the gold guidance arrow, the clean top bar with the "✦ current / 200" figure, and the top-left Discovered panel.
-3. **03-planet-scan.png** — fly close to any planet for the auto-scan, capture the "Surveyed" note popping up and the Discovered panel with that planet checked ✓.
-4. **04-home-return.png** (optional) — return to Morningstar Port after collecting everything, or capture stardust / fuel pickup.
+- **main.ts rewritten**: it now copies game/ and screenshots/ to the output
+  and writes `dossier.json` with `buildDossier` from `vendor/makefun-game.ts`
+  (the v2.5 version wrote `dossier.md` + `outline.json` instead and would
+  have failed the dossier check). Run twice locally with
+  `MAKEFUN_OUTPUT_DIR` into two temp dirs: both exit 0, outputs
+  byte-identical, `dossier.json` present (schema `makefun/dossier/v1`,
+  4 images, source `game/index.html` only) and reproducible.
+- **vendor/makefun-game.ts**: copied unchanged from the official kit
+  (sha256 matches the kit's kit.json). Not edited, not written by hand.
+- **.makefun/owner.json**: `{"wallet": "83ukXz5DrfzPYiomDxUk9CrJauFszbj76FQQrmhBrnTP"}`,
+  the entry's payout wallet, proving the GitHub repo is the entrant's.
+- **Screenshots compressed**: the 4 real 1280x720 renders are now 116–189 KB
+  each (was 319–466 KB), under the 256 KiB cap, same renders, same names.
+
+## Screenshots (for submission, 4)
+
+The 4 real renders are in `screenshots/`, taken in headless Chromium
+(Playwright) by playing the game itself — start, fly, auto-scan — then
+compressed to ≤256 KiB each (1280x720 PNG, palette-quantized, same images):
+
+1. **shot1-start.png** — start screen (title + three lines of goal).
+2. **shot2-gameplay.png** — the ship flying near Ember, the gold guidance arrow, the clean top bar with the "✦ current / 200" figure, and the top-left Discovered panel.
+3. **shot3-scan.png** — after an auto-scan, the "Surveyed" note and the Discovered panel with that planet checked ✓.
+4. **shot4-outer.png** — gameplay in the outer region (Ancient Ring / Oasis), more planets surveyed, figure at "✦ 68 / 200".
 
 Screenshots: 1280×720 or larger, PNG, showing the ship, a planet and the clean interface at once — that is what the judges compare pairwise.
 
@@ -147,16 +172,25 @@ Screenshots: 1280×720 or larger, PNG, showing the ship, a planet and the clean 
 - **v2.3 re-verified**: `node --check` passed; no `http(s)://` references; grep confirms **0 Chinese characters** anywhere in `game/index.html`; Node sandbox simulation (`/tmp/test-v23.cjs`) all passed — same gameplay checks as v2.2, plus assertions that all English names (Ember, Frostwhisper, Oasis, Ancient Ring, Cloudsea, Morningstar Port, Firefly) are present, no Chinese strings remain, and the HUD has 3 inline SVG icons (shield / fuel pump / star). **The English UI and icons were not seen rendered in a real browser** (no Chrome/Firefox on this machine) — please open it in desktop Chrome and check the icons and wording look right.
 - **v2.4 re-verified**: `node --check` passed; no `http(s)://` references; grep confirms **0 Chinese characters** in `game/index.html`; Node sandbox simulation (`/tmp/test-v24.cjs`) **17/17 passed** — start, auto-fly to Ember in ~2.4 s and auto-scan (dust 0 → 32), auto-fly to far Tide (2400,2300) in ~8.9 s and auto-scan, hull stays 100, dust bar tracks progress toward 200, and marking all 8 planets visited + 200 dust and scanning at home triggers the win. **The bigger world was likewise never seen rendered in a real browser** (no Chrome/Firefox on this machine) — please fly out to Dune / Prism / Tide in desktop Chrome and check the outer regions feel alive, not empty.
 - **v2.5 re-verified**: `node --check` passed; no `http(s)://` references; grep confirms **0 Chinese characters** in `game/index.html`; Node sandbox simulation (`/tmp/test-v25.cjs`) **21/21 passed** — start, auto-fly to Ember in ~2.4 s and auto-scan (dust 0 → 32, figure reads "✦ 32 / 200"), Discovered panel built with 8 rows (all ○, then Ember ✓ after the scan), auto-fly to far Tide in ~8.9 s and auto-scan, hull 100, dust bar tracks progress toward 200, and marking all 8 planets visited + 200 dust and scanning at home triggers the win. **The new panel and figure were likewise never seen rendered in a real browser** (no Chrome/Firefox on this machine) — please open it in desktop Chrome and check the top-left panel reads cleanly.
-- **main.ts re-verified**: run twice with `MAKEFUN_OUTPUT_DIR` into two temp dirs — both exit 0, outputs byte-identical (`diff -r` clean), files 0644 / dirs 0755, `game/`, `screenshots/` (empty dir present), `README.md`, `LICENSE`, `dossier.md` and `outline.json` all present; also run from a read-only copy of the repo (simulating `/bot`) with the same result. No network, no eval, no dynamic import in the file.
+- **main.ts v2.6 re-verified**: run twice with `MAKEFUN_OUTPUT_DIR` into two temp dirs — both exit 0, outputs byte-identical (`diff -r` clean), `dossier.json` present and reproducible (schema `makefun/dossier/v1`, 4 images, text 58,382 chars, source `game/index.html` only), files 0644 / dirs 0755. No network, no eval, no dynamic import in the file.
+- **Screenshots re-verified (v2.6)**: all 4 are 1280x720 PNG, 116–189 KB each (≤256 KiB cap), and the start-screen one was visually re-checked after compression — it reads the same as the original render.
 
 ## What is still missing before submission
 
-Per the bounty page, submission still needs the following. This work covered only the game itself:
+Per the bounty page, submission still needs the following:
 
-1. **Public GitHub repo**: create one with Li's GitHub account (Li0z-e), repo name of your choice, created after the contest started.
-2. **make.fun kit file — NOT fabricated here**: `vendor/makefun-game.ts` must be copied unchanged from the official kit, which was not downloaded here, so `vendor/` is deliberately absent from this repo. Generate it with the kit at submission time; do not write a fake one. `main.ts` (v2.5, our own code, at the repo root) is done — see the v2.5 section above.
-3. **AI session transcript bundle**: package the build session transcript per the official submission flow.
-4. **Screenshots**: capture in desktop Chrome as above and put them in `screenshots/` (currently empty — this VM has no Chrome/Firefox, so no real renders could be taken here).
-5. **Submit and claim**: sign in to make.fun with a Solana wallet to submit (Li's bounty wallet is already set up separately; its public address is `83ukXz5DrfzPYiomDxUk9CrJauFszbj76FQQrmhBrnTP`, the private key is not in this repo); any USDC winnings land there first, then move them to Li's own wallet.
-
-**Note**: `main.ts` here is a submission scaffold that copies the finished static game into the output dir — it is not a generator that writes `game/index.html` from scratch. If the official check instead expects `main.ts` to generate `game/`, follow the kit's requirements at submission time.
+1. **Upload v2.6 to GitHub**: `vendor/makefun-game.ts`, the new `main.ts`,
+   `.makefun/owner.json`, the compressed screenshots (same names, replacing
+   the old ones) and this README, as a new commit on
+   https://github.com/Li0z-e/stardust-voyager (public, main). The local git
+   history and the GitHub web-upload history differ, so upload via the web
+   UI rather than force-pushing local history.
+2. **AI session transcript bundle**: package the build session transcript
+   with the kit CLI (`bundle`), redacting personal details.
+3. **Submit and claim**: run the kit's `check`, then `submit` with the new
+   GitHub commit sha before 2026-12-07 20:00 Beijing time, signed with the
+   bounty wallet (public address
+   `83ukXz5DrfzPYiomDxUk9CrJauFszbj76FQQrmhBrnTP`, the private key is not in
+   this repo); any USDC winnings land there first, then move them to Li's
+   own wallet. make.fun account for that wallet: @bright-marten-53-7431
+   (wallet-only, registered 2026-12-07).
